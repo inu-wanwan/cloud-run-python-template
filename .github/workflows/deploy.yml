@@ -1,0 +1,51 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# private-tools プロジェクト共通設定
+# 以下の4項目を、実際の値へ置き換えてください。
+env:
+  GCP_PROJECT_ID: "private-tools-502413"
+  GCP_REGION: "asia-northeast1"
+  GCP_WORKLOAD_IDENTITY_PROVIDER: "projects/680739835305/locations/global/workloadIdentityPools/github-pool/providers/github-provider"
+  GCP_DEPLOY_SERVICE_ACCOUNT: "github-deployer@private-tools-502413.iam.gserviceaccount.com"
+  GCP_RUNTIME_SERVICE_ACCOUNT: "private-tools-runtime@private-tools-502413.iam.gserviceaccount.com"
+
+  # GitHubのリポジトリ名を、そのままCloud Runサービス名として使用します。
+  CLOUD_RUN_SERVICE: ${{ github.event.repository.name }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          region: ${{ env.GCP_REGION }}
+          service: ${{ env.CLOUD_RUN_SERVICE }}
+          source: .
+          flags: >-
+            --service-account=${{ env.GCP_RUNTIME_SERVICE_ACCOUNT }}
+            --min=0
+            --max=2
+            --memory=512Mi
+            --no-allow-unauthenticated
